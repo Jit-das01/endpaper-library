@@ -14,7 +14,8 @@ export default function OverdueTab({ loans, onReturn }) {
       ) : (
         <div className="rows">
           {loans.map((l) => {
-            const days = Math.round((new Date() - new Date(l.due_date)) / 86400000);
+            const days = Number(l.days_overdue);
+            const fine = Number(l.fine);
             return (
               <div className="row" key={l.id}>
                 <div className="avatar" style={{ background: 'var(--rust-light)', color: 'var(--rust)' }}>{l.book_title?.[0] || '?'}</div>
@@ -22,7 +23,9 @@ export default function OverdueTab({ loans, onReturn }) {
                   <div className="name">{l.book_title}</div>
                   <div className="detail">{l.member_name} · issued {fmtDate(l.issue_date)}</div>
                 </div>
-                <div className="stamp overdue">{days} day{days === 1 ? '' : 's'} overdue</div>
+                <div className="stamp overdue">
+                  {days} day{days === 1 ? '' : 's'} overdue · fine ₹{fine}
+                </div>
                 <div className="rowactions">
                   <button onClick={() => onReturn(l.id)}>Return</button>
                 </div>

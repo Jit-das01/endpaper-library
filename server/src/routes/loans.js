@@ -5,21 +5,28 @@ import { parseId, validateLoan } from '../validators.js';
 
 const router = Router();
 
+// Fine charged per day for a late book, in rupees (override with FINE_PER_DAY).
+const FINE_PER_DAY = Number(process.env.FINE_PER_DAY) || 2;
+
 // GET /api/loans?status=active|overdue|all
+// Every loan includes days_overdue and fine (0 when returned on time).
 router.get('/', asyncHandler(async (req, res) => {
   const { status } = req.query;
   let where = '';
   if (status === 'active') where = 'WHERE l.return_date IS NULL';
   else if (status === 'overdue') where = "WHERE l.return_date IS NULL AND l.due_date < CURRENT_DATE";
 
-  const { rows } = await pool.query(`
-    SELECT l.*, b.title AS book_title, m.name AS member_name
-    FROM loans l
-    JOIN books b ON b.id = l.book_id
-    JOIN members m ON m.id = l.member_id
-    ${where}
-    ORDER BY l.due_date ASC
-  `);
+  const { rows } = await pool.query(
+    `SELECT l.*, b.title AS book_title, m.name AS member_name,
+       GREATEST(COALESCE(l.return_date, CURRENT_DATE) - l.due_date, 0) AS days_overdue,
+       GREATEST(COALESCE(l.return_date, CURRENT_DATE) - l.due_date, 0) * $1::numeric AS fine
+     FROM loans l
+     JOIN books b ON b.id = l.book_id
+     JOIN members m ON m.id = l.member_id
+     ${where}
+     ORDER BY l.due_date ASC`,
+    [FINE_PER_DAY]
+  );
   res.json(rows);
 }));
 
