@@ -23,28 +23,66 @@ router.get('/', asyncHandler(async (req, res) => {
   res.json(rows);
 }));
 
+// Maximum books a member can hold at once (override with MAX_ACTIVE_LOANS).
+const MAX_ACTIVE_LOANS = Number(process.env.MAX_ACTIVE_LOANS) || 5;
+
 // POST /api/loans — issue a book
+// Runs in a transaction and locks the book row, so two librarians issuing
+// the last copy at the same time cannot both succeed.
 router.post('/', asyncHandler(async (req, res) => {
   const { value, error } = validateLoan(req.body);
   if (error) return res.status(400).json({ error });
-  const { bookId, memberId, periodDays: days } = value;
+  const { bookId, memberId, periodDays } = value;
 
-  const { rows: bookRows } = await pool.query(
-    `SELECT b.copies, b.copies - COALESCE(COUNT(l.id) FILTER (WHERE l.return_date IS NULL), 0) AS available
-     FROM books b LEFT JOIN loans l ON l.book_id = b.id
-     WHERE b.id = $1 GROUP BY b.id`,
-    [bookId]
-  );
-  if (!bookRows.length) return res.status(404).json({ error: 'Book not found' });
-  if (bookRows[0].available <= 0) return res.status(400).json({ error: 'No copies available' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
 
-  const { rows } = await pool.query(
-    `INSERT INTO loans (book_id, member_id, issue_date, due_date)
-     VALUES ($1, $2, CURRENT_DATE, CURRENT_DATE + $3::int)
-     RETURNING *`,
-    [bookId, memberId, days]
-  );
-  res.status(201).json(rows[0]);
+    const { rows: bookRows } = await client.query(
+      'SELECT id, copies FROM books WHERE id = $1 FOR UPDATE',
+      [bookId]
+    );
+    if (!bookRows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Book not found' });
+    }
+
+    const { rows: memberRows } = await client.query('SELECT id FROM members WHERE id = $1', [memberId]);
+    if (!memberRows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Member not found' });
+    }
+
+    const { rows: counts } = await client.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE book_id = $1)::int AS book_out,
+         COUNT(*) FILTER (WHERE member_id = $2)::int AS member_out
+       FROM loans WHERE return_date IS NULL AND (book_id = $1 OR member_id = $2)`,
+      [bookId, memberId]
+    );
+    if (bookRows[0].copies - counts[0].book_out <= 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'No copies available' });
+    }
+    if (counts[0].member_out >= MAX_ACTIVE_LOANS) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: `This member already has ${MAX_ACTIVE_LOANS} books on loan` });
+    }
+
+    const { rows } = await client.query(
+      `INSERT INTO loans (book_id, member_id, issue_date, due_date)
+       VALUES ($1, $2, CURRENT_DATE, CURRENT_DATE + $3::int)
+       RETURNING *`,
+      [bookId, memberId, periodDays]
+    );
+    await client.query('COMMIT');
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }));
 
 // PUT /api/loans/:id/return
