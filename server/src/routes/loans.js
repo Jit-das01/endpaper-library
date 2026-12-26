@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { asyncHandler } from '../asyncHandler.js';
+import { parseId, validateLoan } from '../validators.js';
 
 const router = Router();
 
@@ -24,8 +25,9 @@ router.get('/', asyncHandler(async (req, res) => {
 
 // POST /api/loans — issue a book
 router.post('/', asyncHandler(async (req, res) => {
-  const { bookId, memberId, periodDays } = req.body;
-  const days = periodDays || 14;
+  const { value, error } = validateLoan(req.body);
+  if (error) return res.status(400).json({ error });
+  const { bookId, memberId, periodDays: days } = value;
 
   const { rows: bookRows } = await pool.query(
     `SELECT b.copies, b.copies - COALESCE(COUNT(l.id) FILTER (WHERE l.return_date IS NULL), 0) AS available
@@ -47,7 +49,8 @@ router.post('/', asyncHandler(async (req, res) => {
 
 // PUT /api/loans/:id/return
 router.put('/:id/return', asyncHandler(async (req, res) => {
-  const { id } = req.params;
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid loan id' });
   const { rows } = await pool.query(
     `UPDATE loans SET return_date = CURRENT_DATE WHERE id = $1 AND return_date IS NULL RETURNING *`,
     [id]
