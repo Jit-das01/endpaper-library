@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
+import { asyncHandler } from '../asyncHandler.js';
 
 const router = Router();
 
 // GET /api/loans?status=active|overdue|all
-router.get('/', async (req, res) => {
+router.get('/', asyncHandler(async (req, res) => {
   const { status } = req.query;
   let where = '';
   if (status === 'active') where = 'WHERE l.return_date IS NULL';
@@ -19,10 +20,10 @@ router.get('/', async (req, res) => {
     ORDER BY l.due_date ASC
   `);
   res.json(rows);
-});
+}));
 
 // POST /api/loans — issue a book
-router.post('/', async (req, res) => {
+router.post('/', asyncHandler(async (req, res) => {
   const { bookId, memberId, periodDays } = req.body;
   const days = periodDays || 14;
 
@@ -42,10 +43,10 @@ router.post('/', async (req, res) => {
     [bookId, memberId, days]
   );
   res.status(201).json(rows[0]);
-});
+}));
 
 // PUT /api/loans/:id/return
-router.put('/:id/return', async (req, res) => {
+router.put('/:id/return', asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { rows } = await pool.query(
     `UPDATE loans SET return_date = CURRENT_DATE WHERE id = $1 AND return_date IS NULL RETURNING *`,
@@ -53,6 +54,6 @@ router.put('/:id/return', async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: 'Active loan not found' });
   res.json(rows[0]);
-});
+}));
 
 export default router;

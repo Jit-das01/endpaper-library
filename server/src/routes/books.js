@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
+import { asyncHandler } from '../asyncHandler.js';
 
 const router = Router();
 
 // GET /api/books — catalog with computed availability
-router.get('/', async (req, res) => {
+router.get('/', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(`
     SELECT b.*,
       b.copies - COALESCE(l.out_count, 0) AS available
@@ -17,10 +18,10 @@ router.get('/', async (req, res) => {
     ORDER BY b.title ASC
   `);
   res.json(rows);
-});
+}));
 
 // POST /api/books
-router.post('/', async (req, res) => {
+router.post('/', asyncHandler(async (req, res) => {
   const { title, author, isbn, genre, copies } = req.body;
   if (!title?.trim() || !author?.trim()) {
     return res.status(400).json({ error: 'Title and author are required' });
@@ -33,10 +34,10 @@ router.post('/', async (req, res) => {
     [title.trim(), author.trim(), isbn?.trim() || null, genre || 'Other', copies]
   );
   res.status(201).json(rows[0]);
-});
+}));
 
 // PUT /api/books/:id
-router.put('/:id', async (req, res) => {
+router.put('/:id', asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { title, author, isbn, genre, copies } = req.body;
 
@@ -55,10 +56,10 @@ router.put('/:id', async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: 'Book not found' });
   res.json(rows[0]);
-});
+}));
 
 // DELETE /api/books/:id
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { rows: loanRows } = await pool.query(
     `SELECT COUNT(*) FROM loans WHERE book_id = $1 AND return_date IS NULL`,
@@ -69,6 +70,6 @@ router.delete('/:id', async (req, res) => {
   }
   await pool.query(`DELETE FROM books WHERE id = $1`, [id]);
   res.status(204).end();
-});
+}));
 
 export default router;

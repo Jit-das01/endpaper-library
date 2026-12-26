@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
+import { asyncHandler } from '../asyncHandler.js';
 
 const router = Router();
 
 // GET /api/members — with count of active loans
-router.get('/', async (req, res) => {
+router.get('/', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(`
     SELECT m.*, COALESCE(l.active_loans, 0) AS active_loans
     FROM members m
@@ -16,10 +17,10 @@ router.get('/', async (req, res) => {
     ORDER BY m.name ASC
   `);
   res.json(rows);
-});
+}));
 
 // POST /api/members
-router.post('/', async (req, res) => {
+router.post('/', asyncHandler(async (req, res) => {
   const { name, email, phone } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: 'Name is required' });
   const { rows } = await pool.query(
@@ -27,10 +28,10 @@ router.post('/', async (req, res) => {
     [name.trim(), email?.trim() || null, phone?.trim() || null]
   );
   res.status(201).json(rows[0]);
-});
+}));
 
 // PUT /api/members/:id
-router.put('/:id', async (req, res) => {
+router.put('/:id', asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { name, email, phone } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: 'Name is required' });
@@ -40,10 +41,10 @@ router.put('/:id', async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: 'Member not found' });
   res.json(rows[0]);
-});
+}));
 
 // DELETE /api/members/:id
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { rows: loanRows } = await pool.query(
     `SELECT COUNT(*) FROM loans WHERE member_id = $1 AND return_date IS NULL`,
@@ -54,6 +55,6 @@ router.delete('/:id', async (req, res) => {
   }
   await pool.query(`DELETE FROM members WHERE id = $1`, [id]);
   res.status(204).end();
-});
+}));
 
 export default router;

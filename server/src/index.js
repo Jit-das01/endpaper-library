@@ -20,7 +20,11 @@ app.use('/api/books', booksRouter);
 app.use('/api/members', membersRouter);
 app.use('/api/loans', loansRouter);
 
+// Map common PostgreSQL error codes to useful HTTP responses.
 app.use((err, req, res, next) => {
+  if (err.code === '22P02') return res.status(400).json({ error: 'Invalid id or value' });
+  if (err.code === '23503') return res.status(409).json({ error: 'This record is still referenced by another record' });
+  if (err.code === '23505') return res.status(409).json({ error: 'A record with these details already exists' });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server' });
 });
