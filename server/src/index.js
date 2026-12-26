@@ -31,6 +31,9 @@ app.use('/api/loans', loansRouter);
 
 // Map common PostgreSQL error codes to useful HTTP responses.
 app.use((err, req, res, next) => {
+  // Errors raised by express.json(): oversized or malformed request bodies.
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Request body is not valid JSON' });
   if (err.code === '22P02') return res.status(400).json({ error: 'Invalid id or value' });
   if (err.code === '23503') return res.status(409).json({ error: 'This record is still referenced by another record' });
   if (err.code === '23505') return res.status(409).json({ error: 'A record with these details already exists' });
