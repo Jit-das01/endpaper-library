@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { asyncHandler } from '../asyncHandler.js';
 import { parseId, validateLoan } from '../validators.js';
+import { MAX_RENEWALS, RENEWAL_DAYS, renewalBlocker } from '../renewal.js';
 
 const router = Router();
 
@@ -102,6 +103,29 @@ router.put('/:id/return', asyncHandler(async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: 'Active loan not found' });
   res.json(rows[0]);
+}));
+
+// PUT /api/loans/:id/renew — extend the due date by RENEWAL_DAYS
+// A single conditional UPDATE, so two clicks at once cannot exceed MAX_RENEWALS.
+router.put('/:id/renew', asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid loan id' });
+
+  const { rows } = await pool.query(
+    `UPDATE loans SET due_date = due_date + $2::int, renewals = renewals + 1
+     WHERE id = $1 AND return_date IS NULL AND due_date >= CURRENT_DATE AND renewals < $3
+     RETURNING *`,
+    [id, RENEWAL_DAYS, MAX_RENEWALS]
+  );
+  if (rows.length) return res.json(rows[0]);
+
+  // Nothing updated: work out why, so the message is useful.
+  const { rows: found } = await pool.query(
+    `SELECT *, GREATEST(CURRENT_DATE - due_date, 0) AS days_overdue FROM loans WHERE id = $1`,
+    [id]
+  );
+  if (!found.length) return res.status(404).json({ error: 'Loan not found' });
+  res.status(400).json({ error: renewalBlocker(found[0]) || 'This loan cannot be renewed' });
 }));
 
 export default router;

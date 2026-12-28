@@ -29,3 +29,6 @@ CREATE TABLE IF NOT EXISTS loans (
 CREATE INDEX IF NOT EXISTS idx_loans_book ON loans(book_id);
 CREATE INDEX IF NOT EXISTS idx_loans_member ON loans(member_id);
 CREATE INDEX IF NOT EXISTS idx_loans_open ON loans(return_date) WHERE return_date IS NULL;
+
+-- Loan renewals (safe to re-run on an existing database)
+ALTER TABLE loans ADD COLUMN IF NOT EXISTS renewals INTEGER NOT NULL DEFAULT 0;

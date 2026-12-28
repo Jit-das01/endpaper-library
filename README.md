@@ -101,6 +101,8 @@ Copy `server/.env.example` to `server/.env`.
 | `CLIENT_ORIGIN` | `*` | Origin allowed by CORS (set to your deployed client URL) |
 | `MAX_ACTIVE_LOANS` | `5` | Books one member can hold at once |
 | `FINE_PER_DAY` | `2` | Late fine in rupees per day |
+| `MAX_RENEWALS` | `2` | Times a single loan can be renewed |
+| `RENEWAL_DAYS` | `14` | Days added to the due date by each renewal |
 
 ## Data model
 
@@ -150,6 +152,9 @@ All routes are under `/api` and return JSON. Errors look like `{ "error": "messa
 | GET | `/loans?status=active\|overdue` | Loans with `days_overdue` and `fine` |
 | POST | `/loans` | Issue a book (`bookId`, `memberId`, optional `periodDays`, 1 to 60) |
 | PUT | `/loans/:id/return` | Mark a loan returned |
+| PUT | `/loans/:id/renew` | Extend the due date. Refused when overdue or after `MAX_RENEWALS` renewals |
+
+Renewing (`PUT /loans/:id/renew`) adds `RENEWAL_DAYS` to the due date, up to `MAX_RENEWALS` times, and is refused once a loan is overdue. Existing databases: re-run `psql endpaper -f server/schema.sql` to add the `renewals` column (it is safe to run again).
 
 Issuing a loan runs in a transaction that locks the book row, so the last copy can never be issued twice. It returns `400` when no copy is available or the member has reached `MAX_ACTIVE_LOANS`.
 
