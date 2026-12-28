@@ -100,6 +100,7 @@ export default function App() {
                 members={members}
                 onIssue={(data) => withRefresh(() => api.loans.issue(data), 'Book issued')}
                 onReturn={(id) => withRefresh(() => api.loans.return(id), 'Book returned')}
+                onRenew={(id) => withRefresh(() => api.loans.renew(id), 'Loan renewed').catch((e) => showToast(e.message))}
               />
             )}
             {tab === 'overdue' && (

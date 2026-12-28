@@ -36,5 +36,6 @@ export const api = {
     list: (status) => request(`/loans${status ? `?status=${status}` : ''}`),
     issue: (data) => request('/loans', { method: 'POST', body: JSON.stringify(data) }),
     return: (id) => request(`/loans/${id}/return`, { method: 'PUT' }),
+    renew: (id) => request(`/loans/${id}/renew`, { method: 'PUT' }),
   },
 };

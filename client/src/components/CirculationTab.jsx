@@ -6,7 +6,7 @@ function fmtDate(d) {
   return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-export default function CirculationTab({ loans, books, members, onIssue, onReturn }) {
+export default function CirculationTab({ loans, books, members, onIssue, onReturn, onRenew }) {
   const [issuing, setIssuing] = useState(false);
   const [bookId, setBookId] = useState('');
   const [memberId, setMemberId] = useState('');
@@ -57,12 +57,13 @@ export default function CirculationTab({ loans, books, members, onIssue, onRetur
                 </div>
                 <div className="main">
                   <div className="name">{l.book_title}</div>
-                  <div className="detail">{l.member_name} · issued {fmtDate(l.issue_date)}</div>
+                  <div className="detail">{l.member_name} · issued {fmtDate(l.issue_date)}{l.renewals > 0 && ` · renewed ${l.renewals}×`}</div>
                 </div>
                 <div className={`stamp ${overdue ? 'overdue' : 'ok'}`}>
                   {overdue ? `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} overdue` : `due ${fmtDate(l.due_date)}`}
                 </div>
                 <div className="rowactions">
+                  {!overdue && <button className="secondary" onClick={() => onRenew(l.id)}>Renew</button>}
                   <button onClick={() => onReturn(l.id)}>Return</button>
                 </div>
               </div>
